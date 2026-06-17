@@ -23,3 +23,5 @@ Run tests:
 python -m unittest discover -s tests
 ```
 
+CI runs lint, tests, and coverage on every push. The SonarQube job runs when
+the private repository has a `SONAR_TOKEN` Actions secret.
