@@ -6,4 +6,4 @@ if "aqt" in sys.modules:
 
         register()
     except Exception as exc:  # pragma: no cover - Anki surfaces import failures in its add-on console.
-        print(f"Kani Reading Exposure failed to load: {exc}")
+        print(f"Reading Exposure Exporter failed to load: {exc}")

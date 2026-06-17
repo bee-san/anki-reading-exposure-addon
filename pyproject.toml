@@ -1,7 +1,7 @@
 [project]
-name = "kani-reading-exposure-addon"
+name = "reading-exposure-exporter-addon"
 version = "0.1.0"
-description = "Anki addon exporting local reading exposure for Kani"
+description = "Anki addon exporting local reading exposure for downstream apps"
 requires-python = ">=3.10"
 
 [tool.ruff]
@@ -10,4 +10,3 @@ target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
-

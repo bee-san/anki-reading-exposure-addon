@@ -1,13 +1,14 @@
-# Kani Reading Exposure
+# Reading Exposure Exporter
 
 Anki add-on that exports recent Japanese word and kanji exposure from local
-immersion databases into Anki `collection.media` for Kani / Kanji Anki.
+immersion databases into Anki `collection.media` for any app that wants a
+local reading-exposure signal.
 
 It writes:
 
-- `_kani_reading_exposure_manifest.json`
-- `_kani_reading_exposure_words.json.gz`
-- `_kani_reading_exposure_kanji.json.gz`
+- `_reading_exposure_manifest.json`
+- `_reading_exposure_words.json.gz`
+- `_reading_exposure_kanji.json.gz`
 
 The add-on reads supported sources in SQLite read-only mode. Missing sources
 are skipped.
@@ -23,5 +24,8 @@ Run tests:
 python -m unittest discover -s tests
 ```
 
-CI runs lint, tests, and coverage on every push. The SonarQube job runs when
-the private repository has a `SONAR_TOKEN` Actions secret.
+The manifest uses the `reading-exposure-v1` contract and points to the word and
+kanji payload files. Consumers should treat the files as optional and ignore
+unknown fields.
+
+CI runs lint, tests, and coverage on every push.

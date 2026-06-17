@@ -1,0 +1,6 @@
+{
+  "name": "Reading Exposure Exporter",
+  "package": "reading_exposure_exporter",
+  "conflicts": [],
+  "version": "0.1.0"
+}

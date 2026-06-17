@@ -8,7 +8,7 @@ import time
 import unittest
 from pathlib import Path
 
-from addon.kani_reading_exposure.src.exposure import (
+from addon.reading_exposure_exporter.src.exposure import (
     KANJI_FILE,
     MANIFEST_FILE,
     WORDS_FILE,
@@ -85,6 +85,7 @@ class ExposureExportTest(unittest.TestCase):
         )
 
         self.assertEqual(1, manifest["schemaVersion"])
+        self.assertEqual("reading-exposure-v1", manifest["contract"])
         self.assertTrue((media_dir / MANIFEST_FILE).exists())
         words = read_gzip_json(media_dir / WORDS_FILE)
         kanji = read_gzip_json(media_dir / KANJI_FILE)
@@ -152,4 +153,3 @@ def one(values):
 
 if __name__ == "__main__":
     unittest.main()
-

@@ -12,9 +12,14 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-MANIFEST_FILE = "_kani_reading_exposure_manifest.json"
-WORDS_FILE = "_kani_reading_exposure_words.json.gz"
-KANJI_FILE = "_kani_reading_exposure_kanji.json.gz"
+MANIFEST_FILE = "_reading_exposure_manifest.json"
+WORDS_FILE = "_reading_exposure_words.json.gz"
+KANJI_FILE = "_reading_exposure_kanji.json.gz"
+LEGACY_KANI_FILES = (
+    "_kani_reading_exposure_manifest.json",
+    "_kani_reading_exposure_words.json.gz",
+    "_kani_reading_exposure_kanji.json.gz",
+)
 SCHEMA_VERSION = 1
 DAY_SECONDS = 86_400
 
@@ -82,6 +87,8 @@ def export_reading_exposure(
     kanji = exposure_kanji(exposure["kanji"], max_kanji)
     manifest = {
         "schemaVersion": SCHEMA_VERSION,
+        "contract": "reading-exposure-v1",
+        "producer": "reading-exposure-exporter",
         "generatedAt": generated_at_seconds,
         "generatedAtMillis": int(generated_at_seconds * 1000),
         "windowsDays": [7, 14, 31],

@@ -9,7 +9,7 @@ from aqt.operations import QueryOp
 from aqt.qt import QAction, QMenu, qconnect
 from aqt.utils import showInfo, tooltip
 
-from .exposure import KANJI_FILE, MANIFEST_FILE, WORDS_FILE, export_reading_exposure
+from .exposure import KANJI_FILE, LEGACY_KANI_FILES, MANIFEST_FILE, WORDS_FILE, export_reading_exposure
 
 
 def register() -> None:
@@ -23,7 +23,7 @@ def register() -> None:
 
 
 def add_menu() -> None:
-    menu = QMenu("Kani Reading Exposure", mw)
+    menu = QMenu("Reading Exposure Exporter", mw)
     mw.form.menuTools.addMenu(menu)
 
     export_action = QAction("Generate exposure cache", mw)
@@ -43,7 +43,7 @@ def on_profile_loaded() -> None:
 
 def export_media_files() -> None:
     op = QueryOp(parent=mw, op=lambda col: export_background(col), success=export_succeeded)
-    op.with_progress(label="Generating Kani reading exposure...")
+    op.with_progress(label="Generating reading exposure...")
     op.failure(export_failed)
     op.run_in_background()
 
@@ -55,7 +55,7 @@ def export_background(col: Collection) -> dict:
 
 def export_succeeded(manifest: dict) -> None:
     message = (
-        "Kani reading exposure exported: "
+        "Reading exposure exported: "
         f"{manifest.get('totalWords', 0)} words, {manifest.get('totalKanji', 0)} kanji."
     )
     tooltip(
@@ -65,7 +65,7 @@ def export_succeeded(manifest: dict) -> None:
 
 
 def export_failed(exc: Exception) -> None:
-    tooltip(f"Kani reading exposure export failed: {exc}", period=6000)
+    tooltip(f"Reading exposure export failed: {exc}", period=6000)
 
 
 def delete_media_files() -> None:
@@ -75,12 +75,12 @@ def delete_media_files() -> None:
         return
     media_dir = Path(col.media.dir())
     removed = []
-    for filename in (MANIFEST_FILE, WORDS_FILE, KANJI_FILE):
+    for filename in (MANIFEST_FILE, WORDS_FILE, KANJI_FILE, *LEGACY_KANI_FILES):
         path = media_dir / filename
         if path.exists():
             os.remove(path)
             removed.append(filename)
-    showInfo(f"Deleted {len(removed)} Kani reading exposure file(s).")
+    showInfo(f"Deleted {len(removed)} reading exposure file(s).")
 
 
 def addon_config() -> dict:
