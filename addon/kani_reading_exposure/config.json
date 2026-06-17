@@ -1,0 +1,10 @@
+{
+  "run_on_profile_loaded": false,
+  "include_subminer": true,
+  "include_gsm": true,
+  "subminer_db_path": "~/.config/SubMiner/immersion.sqlite",
+  "gsm_db_path": "~/.config/GameSentenceMiner/gsm.db",
+  "max_words": 50000,
+  "max_kanji": 10000
+}
+
