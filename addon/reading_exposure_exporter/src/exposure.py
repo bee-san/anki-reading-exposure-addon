@@ -6,7 +6,7 @@ import os
 import sqlite3
 import tempfile
 import time
-from contextlib import closing
+from contextlib import closing, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -22,6 +22,10 @@ LEGACY_KANI_FILES = (
 )
 SCHEMA_VERSION = 1
 DAY_SECONDS = 86_400
+
+
+class SourceSchemaError(sqlite3.Error):
+    """Raised when a known source database does not match its expected schema."""
 
 
 @dataclass
@@ -63,12 +67,12 @@ def default_sources(config: dict[str, Any]) -> list[SourceConfig]:
         SourceConfig(
             "subminer",
             Path(os.path.expanduser(str(config.get("subminer_db_path", "~/.config/SubMiner/immersion.sqlite")))),
-            bool(config.get("include_subminer", True)),
+            config_bool(config, "include_subminer", True),
         ),
         SourceConfig(
             "gsm",
             Path(os.path.expanduser(str(config.get("gsm_db_path", "~/.config/GameSentenceMiner/gsm.db")))),
-            bool(config.get("include_gsm", True)),
+            config_bool(config, "include_gsm", True),
         ),
     ]
 
@@ -81,8 +85,8 @@ def export_reading_exposure(
     config = config or {}
     generated_at_seconds = time.time() if now is None else now
     exposure = collect_exposure(default_sources(config), generated_at_seconds)
-    max_words = int(config.get("max_words", 50_000))
-    max_kanji = int(config.get("max_kanji", 10_000))
+    max_words = config_int(config, "max_words", 50_000, minimum=0)
+    max_kanji = config_int(config, "max_kanji", 10_000, minimum=0)
     words = exposure_words(exposure["words"], max_words)
     kanji = exposure_kanji(exposure["kanji"], max_kanji)
     manifest = {
@@ -123,6 +127,17 @@ def collect_exposure(sources: list[SourceConfig], now: float) -> dict[str, Any]:
             continue
         try:
             source_words, source_kanji = query_source(source, now)
+        except SourceSchemaError as exc:
+            summaries.append(
+                {
+                    "name": source.name,
+                    "path": str(source.path),
+                    "status": f"schema-error: {exc}",
+                    "words": 0,
+                    "kanji": 0,
+                }
+            )
+            continue
         except sqlite3.Error as exc:
             summaries.append(
                 {"name": source.name, "path": str(source.path), "status": f"error: {exc}", "words": 0, "kanji": 0}
@@ -147,7 +162,7 @@ def query_source(source: SourceConfig, now: float) -> tuple[list[dict[str, Any]]
         return query_subminer(source.path, now)
     if source.name == "gsm":
         return query_gsm(source.path, now)
-    return [], []
+    raise SourceSchemaError(f"unsupported source: {source.name}")
 
 
 def query_subminer(path: Path, now: float) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -160,8 +175,7 @@ def query_subminer(path: Path, now: float) -> tuple[list[dict[str, Any]], list[d
             "imm_kanji_line_occurrences",
             "imm_subtitle_lines",
         }
-        if not has_tables(conn, required):
-            return [], []
+        require_tables(conn, required)
         words = rows_as_dicts(
             conn,
             """
@@ -202,8 +216,7 @@ def query_gsm(path: Path, now: float) -> tuple[list[dict[str, Any]], list[dict[s
     cutoffs = second_cutoffs(now)
     with closing(read_only_connection(path)) as conn:
         required = {"words", "word_occurrences", "kanji", "kanji_occurrences", "game_lines"}
-        if not has_tables(conn, required):
-            return [], []
+        require_tables(conn, required)
         words = rows_as_dicts(
             conn,
             """
@@ -314,10 +327,42 @@ def read_only_connection(path: Path) -> sqlite3.Connection:
     return conn
 
 
-def has_tables(conn: sqlite3.Connection, names: set[str]) -> bool:
-    placeholders = ",".join("?" for _ in names)
-    rows = conn.execute(f"SELECT name FROM sqlite_master WHERE type='table' AND name IN ({placeholders})", tuple(names))
-    return {row[0] for row in rows.fetchall()} == names
+def config_bool(config: dict[str, Any], key: str, default: bool) -> bool:
+    value = config.get(key, default)
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in {"1", "true", "yes", "on"}:
+            return True
+        if normalized in {"0", "false", "no", "off"}:
+            return False
+    return bool(value)
+
+
+def config_int(config: dict[str, Any], key: str, default: int, minimum: int) -> int:
+    try:
+        value = int(config.get(key, default))
+    except (TypeError, ValueError):
+        value = default
+    return max(minimum, value)
+
+
+def require_tables(conn: sqlite3.Connection, names: set[str]) -> None:
+    missing = missing_tables(conn, names)
+    if missing:
+        raise SourceSchemaError("missing required tables: " + ", ".join(sorted(missing)))
+
+
+def missing_tables(conn: sqlite3.Connection, names: set[str]) -> set[str]:
+    ordered = tuple(sorted(names))
+    if not ordered:
+        return set()
+    placeholders = ",".join("?" for _ in ordered)
+    rows = conn.execute(f"SELECT name FROM sqlite_master WHERE type='table' AND name IN ({placeholders})", ordered)
+    return set(ordered) - {row[0] for row in rows.fetchall()}
 
 
 def rows_as_dicts(conn: sqlite3.Connection, sql: str, params: tuple[Any, ...]) -> list[dict[str, Any]]:
@@ -333,16 +378,32 @@ def millisecond_cutoffs(now: float) -> dict[int, int]:
 
 
 def atomic_write_json(path: Path, value: dict[str, Any]) -> None:
-    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as tmp:
-        json.dump(value, tmp, ensure_ascii=False, indent=2, sort_keys=True)
-        tmp.write("\n")
-        temp_name = tmp.name
-    os.replace(temp_name, path)
+    temp_name = None
+    try:
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as tmp:
+            json.dump(value, tmp, ensure_ascii=False, indent=2, sort_keys=True)
+            tmp.write("\n")
+            temp_name = tmp.name
+        os.replace(temp_name, path)
+    except Exception:
+        if temp_name is not None:
+            with suppress(FileNotFoundError):
+                os.unlink(temp_name)
+        raise
 
 
 def atomic_write_gzip_json(path: Path, value: dict[str, Any]) -> None:
-    with tempfile.NamedTemporaryFile("wb", dir=path.parent, delete=False) as raw:
-        temp_name = raw.name
-        with gzip.GzipFile(fileobj=raw, mode="wb") as zipped:
-            zipped.write(json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8"))
-    os.replace(temp_name, path)
+    temp_name = None
+    try:
+        with tempfile.NamedTemporaryFile("wb", dir=path.parent, delete=False) as raw:
+            temp_name = raw.name
+            with gzip.GzipFile(fileobj=raw, mode="wb") as zipped:
+                zipped.write(
+                    json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8")
+                )
+        os.replace(temp_name, path)
+    except Exception:
+        if temp_name is not None:
+            with suppress(FileNotFoundError):
+                os.unlink(temp_name)
+        raise

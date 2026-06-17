@@ -69,6 +69,18 @@ class ExposureExportTest(unittest.TestCase):
         self.assertEqual("ok", statuses["subminer"])
         self.assertEqual("missing", statuses["gsm"])
 
+    def test_collect_exposure_reports_schema_errors(self) -> None:
+        now = 2_000_000.0
+        broken = create_empty_db("immersion.sqlite")
+
+        exposure = collect_exposure([SourceConfig("subminer", broken, True)], now)
+
+        statuses = {source["name"]: source["status"] for source in exposure["sources"]}
+        self.assertTrue(statuses["subminer"].startswith("schema-error: missing required tables:"))
+        self.assertIn("imm_words", statuses["subminer"])
+        self.assertEqual({}, exposure["words"])
+        self.assertEqual({}, exposure["kanji"])
+
     def test_export_writes_manifest_and_gzipped_payloads(self) -> None:
         now = time.time()
         db_path = create_subminer_db(now)
@@ -92,6 +104,28 @@ class ExposureExportTest(unittest.TestCase):
         self.assertEqual("読む", words["words"][0]["word"])
         self.assertEqual("読", kanji["kanji"][0]["kanji"])
 
+    def test_export_tolerates_invalid_limits_and_string_booleans(self) -> None:
+        now = time.time()
+        db_path = create_subminer_db(now)
+        media_dir = Path(tempfile.mkdtemp())
+
+        manifest = export_reading_exposure(
+            media_dir,
+            {
+                "include_subminer": True,
+                "include_gsm": "false",
+                "subminer_db_path": str(db_path),
+                "max_words": "not-a-number",
+                "max_kanji": "not-a-number",
+            },
+            now,
+        )
+
+        statuses = {source["name"]: source["status"] for source in manifest["sources"]}
+        self.assertEqual("disabled", statuses["gsm"])
+        self.assertEqual(1, manifest["totalWords"])
+        self.assertEqual(1, manifest["totalKanji"])
+
 
 def create_subminer_db(now: float) -> Path:
     path = Path(tempfile.mkdtemp()) / "immersion.sqlite"
@@ -112,6 +146,15 @@ def create_subminer_db(now: float) -> Path:
     conn.executemany("INSERT INTO imm_word_line_occurrences VALUES (?, 1, ?)", [(1, 1), (2, 1)])
     conn.execute("INSERT INTO imm_kanji VALUES (1, '読')")
     conn.executemany("INSERT INTO imm_kanji_line_occurrences VALUES (?, 1, ?)", [(1, 2), (2, 1)])
+    conn.commit()
+    conn.close()
+    return path
+
+
+def create_empty_db(name: str) -> Path:
+    path = Path(tempfile.mkdtemp()) / name
+    conn = sqlite3.connect(path)
+    conn.execute("CREATE TABLE placeholder(id INTEGER PRIMARY KEY)")
     conn.commit()
     conn.close()
     return path

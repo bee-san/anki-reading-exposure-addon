@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 from anki.collection import Collection
-from aqt import mw
+from aqt import gui_hooks, mw
 from aqt.operations import QueryOp
 from aqt.qt import QAction, QMenu, qconnect
 from aqt.utils import showInfo, tooltip
@@ -14,12 +14,7 @@ from .exposure import KANJI_FILE, LEGACY_KANI_FILES, MANIFEST_FILE, WORDS_FILE, 
 
 def register() -> None:
     add_menu()
-    try:
-        from anki.hooks import addHook
-
-        addHook("profileLoaded", on_profile_loaded)
-    except Exception:
-        pass
+    gui_hooks.profile_did_open.append(on_profile_loaded)
 
 
 def add_menu() -> None:
