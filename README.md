@@ -1,5 +1,7 @@
 # Reading Exposure Exporter
 
+[![Discord](https://img.shields.io/discord/754001738184392704?logo=discord&label=Discord)](https://discord.skerritt.blog)
+
 Anki add-on that exports recent Japanese word and kanji exposure from local
 immersion databases into Anki `collection.media` for any app that wants a
 local reading-exposure signal.
