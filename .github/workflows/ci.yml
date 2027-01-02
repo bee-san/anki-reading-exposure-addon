@@ -27,3 +27,6 @@ jobs:
         with:
           name: coverage
           path: coverage.xml
+          # Private repo: artifacts count against the account's shared storage quota by the hour.
+          # A coverage report is only needed for a few days (the default is 90).
+          retention-days: 7
